@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:portone_flutter/iamport_certification.dart';
+import 'package:portone_flutter/model/certification_data.dart';
 import '../services/auth_service.dart';
 import '../services/business_api_service.dart';
+import '../services/portone_service.dart';
 
 class PhoneAuthScreen extends StatefulWidget {
   final BusinessInfo businessInfo;
@@ -17,181 +19,97 @@ class PhoneAuthScreen extends StatefulWidget {
 }
 
 class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _phoneController = TextEditingController();
-  final _codeController = TextEditingController();
   final AuthService _authService = AuthService();
   bool _isLoading = false;
-  bool _codeSent = false;
-  String? _verificationId;
 
-  @override
-  void dispose() {
-    _phoneController.dispose();
-    _codeController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _sendCode() async {
-    if (!_formKey.currentState!.validate()) return;
-
+  /// 포트원 본인인증 콜백 처리
+  Future<void> _handleCertificationCallback(Map<String, String> result) async {
     setState(() => _isLoading = true);
 
     try {
-      final verificationId = await _authService.sendPhoneVerificationCode(
-        _phoneController.text,
+      // 본인인증 결과 파싱
+      final certificationData = PortOneService.parseCertificationResult(result);
+      
+      if (certificationData == null) {
+        // 본인인증 실패
+        if (!mounted) return;
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('본인인증에 실패했습니다.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
+      // Firebase에 사용자 정보 저장
+      await _authService.registerUserWithPortOne(
+        certificationResult: certificationData,
+        businessInfo: widget.businessInfo,
       );
-      setState(() {
-        _verificationId = verificationId;
-        _codeSent = true;
-        _isLoading = false;
-      });
-    } catch (e) {
+
       if (!mounted) return;
       setState(() => _isLoading = false);
-      String errorMessage = '오류가 발생했습니다';
-      if (e is FirebaseAuthException) {
-        errorMessage = _getAuthErrorMessage(e.code);
-      } else {
-        errorMessage = '오류가 발생했습니다: ${e.toString()}';
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errorMessage)),
-      );
-    }
-  }
-
-  Future<void> _verifyCode() async {
-    if (_verificationId == null || _codeController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('인증 코드를 입력해주세요')),
-      );
-      return;
-    }
-
-    setState(() => _isLoading = true);
-
-    try {
-      await _authService.verifyPhoneCode(
-        verificationId: _verificationId!,
-        smsCode: _codeController.text,
-      );
-
-      // 사용자 등록
-      await _authService.registerUser(
-        phoneNumber: _phoneController.text,
-        businessRegistrationNumber: widget.businessInfo.registrationNumber,
-        businessName: widget.businessInfo.businessName,
-        businessType: widget.businessInfo.businessType,
-      );
-
-      if (!mounted) return;
 
       // 브랜드 리뷰 작성 화면으로 이동
       context.go('/review');
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      String errorMessage = '인증에 실패했습니다';
-      if (e is FirebaseAuthException) {
-        errorMessage = _getAuthErrorMessage(e.code);
-      } else {
-        errorMessage = '인증에 실패했습니다: ${e.toString()}';
-      }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errorMessage)),
+        SnackBar(
+          content: Text('오류가 발생했습니다: ${e.toString()}'),
+          backgroundColor: Colors.red,
+        ),
       );
-    }
-  }
-
-  String _getAuthErrorMessage(String code) {
-    switch (code) {
-      case 'invalid-phone-number':
-        return '유효하지 않은 전화번호입니다';
-      case 'too-many-requests':
-        return '요청이 너무 많습니다. 잠시 후 다시 시도해주세요';
-      case 'session-expired':
-        return '인증 세션이 만료되었습니다. 다시 시도해주세요';
-      case 'invalid-verification-code':
-        return '인증 코드가 올바르지 않습니다';
-      case 'invalid-verification-id':
-        return '인증 ID가 올바르지 않습니다';
-      default:
-        return '인증 오류가 발생했습니다: $code';
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    // 포트원 본인인증 데이터 생성
+    final certificationData = PortOneService.createCertificationData(
+      pg: 'danal', // 다날 휴대폰 본인인증 사용
+      // phone: null, // 사용자가 직접 입력하도록 함
+      // name: null, // 사용자가 직접 입력하도록 함
+    );
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('본인 인증'),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                '휴대폰 본인 인증',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
+          : IamportCertification(
+              appBar: AppBar(
+                title: const Text('본인 인증'),
               ),
-              const SizedBox(height: 8),
-              const Text(
-                '안전한 서비스 이용을 위해 필요합니다',
-                style: TextStyle(color: Colors.grey),
-              ),
-              const SizedBox(height: 32),
-              TextFormField(
-                controller: _phoneController,
-                decoration: const InputDecoration(
-                  labelText: '휴대폰 번호',
-                  hintText: '010-1234-5678',
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType: TextInputType.phone,
-                enabled: !_codeSent,
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return '휴대폰 번호를 입력해주세요';
-                  }
-                  return null;
-                },
-              ),
-              if (_codeSent) ...[
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _codeController,
-                  decoration: const InputDecoration(
-                    labelText: '인증 코드',
-                    hintText: '6자리 코드',
-                    border: OutlineInputBorder(),
+              // 웹뷰 로딩 컴포넌트
+              initialChild: Container(
+                child: const Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 16),
+                      Text(
+                        '본인인증 페이지를 불러오는 중...',
+                        style: TextStyle(fontSize: 16),
+                      ),
+                    ],
                   ),
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
                 ),
-              ],
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: _isLoading
-                    ? null
-                    : (_codeSent ? _verifyCode : _sendCode),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-                child: _isLoading
-                    ? const CircularProgressIndicator()
-                    : Text(_codeSent ? '인증 완료' : '인증 코드 전송'),
               ),
-            ],
-          ),
-        ),
-      ),
+              // [필수입력] 가맹점 식별 코드
+              userCode: PortOneService.userCode,
+              // [필수입력] 본인인증 데이터
+              data: certificationData,
+              // [필수입력] 콜백 함수
+              callback: _handleCertificationCallback,
+            ),
     );
   }
 }

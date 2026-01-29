@@ -1,11 +1,11 @@
 {
-    "name": "bizblah",
-    "short_name": "bizblah",
+    "name": "BIZBLAH",
+    "short_name": "BIZBLAH",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "프랜차이즈 점주 익명 커뮤니티",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import '../models/brand_review_model.dart';
 import '../services/review_service.dart';
 import '../providers/user_provider.dart';
@@ -71,11 +72,18 @@ class _BrandReviewScreenState extends State<BrandReviewScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       String errorMessage = '리뷰 작성에 실패했습니다';
+      
+      // Firebase 관련 예외 처리
       if (e is FirebaseException) {
-        errorMessage = 'Firebase 오류: ${e.message ?? e.code}';
+        if (e.code.contains('permission-denied') || e.code.contains('unavailable')) {
+          errorMessage = '데이터베이스 오류: ${e.message ?? e.code}';
+        } else {
+          errorMessage = 'Firebase 오류: ${e.message ?? e.code}';
+        }
       } else {
         errorMessage = '오류가 발생했습니다: ${e.toString()}';
       }
+      
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(errorMessage)),
       );

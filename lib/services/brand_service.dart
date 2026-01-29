@@ -1,9 +1,22 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import '../models/brand_model.dart';
 import '../constants/app_constants.dart';
 
 class BrandService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  FirebaseFirestore? _firestore;
+
+  BrandService() {
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        _firestore = FirebaseFirestore.instance;
+      }
+    } catch (e) {
+      _firestore = null;
+    }
+  }
+
+  bool get isInitialized => _firestore != null;
 
   // 브랜드 매칭 (사업자명 기반)
   Future<String?> matchBrand(String businessName) async {
@@ -24,7 +37,9 @@ class BrandService {
 
   // 브랜드 존재 확인 및 생성
   Future<void> ensureBrandExists(String brandName) async {
-    final brandRef = _firestore.collection('brands').doc(brandName);
+    if (_firestore == null) return;
+    
+    final brandRef = _firestore!.collection('brands').doc(brandName);
     final doc = await brandRef.get();
     
     if (!doc.exists) {
@@ -41,7 +56,9 @@ class BrandService {
 
   // 브랜드 정보 가져오기
   Future<BrandModel?> getBrand(String brandId) async {
-    final doc = await _firestore.collection('brands').doc(brandId).get();
+    if (_firestore == null) return null;
+    
+    final doc = await _firestore!.collection('brands').doc(brandId).get();
     if (doc.exists) {
       return BrandModel.fromMap({'id': brandId, ...doc.data()!});
     }
@@ -50,7 +67,9 @@ class BrandService {
 
   // 브랜드 멤버 수 업데이트
   Future<void> updateMemberCount(String brandId, int delta) async {
-    final brandRef = _firestore.collection('brands').doc(brandId);
+    if (_firestore == null) return;
+    
+    final brandRef = _firestore!.collection('brands').doc(brandId);
     await brandRef.update({
       'memberCount': FieldValue.increment(delta),
     });
@@ -67,7 +86,9 @@ class BrandService {
 
   // 브랜드 평균 별점 업데이트
   Future<void> updateAverageRatings(String brandId) async {
-    final reviewsSnapshot = await _firestore
+    if (_firestore == null) return;
+    
+    final reviewsSnapshot = await _firestore!
         .collection('brandReviews')
         .where('brandId', isEqualTo: brandId)
         .get();
@@ -89,7 +110,7 @@ class BrandService {
       averages[category] = sum / ratings.length;
     });
 
-    await _firestore.collection('brands').doc(brandId).update({
+    await _firestore!.collection('brands').doc(brandId).update({
       'averageRatings': averages,
     });
   }

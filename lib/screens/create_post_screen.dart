@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'dart:io';
 import '../models/post_model.dart';
 import '../services/post_service.dart';
@@ -85,13 +86,21 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       String errorMessage = '게시글 작성에 실패했습니다';
+      
+      // Firebase 관련 예외 처리
       if (e is FirebaseException) {
-        errorMessage = 'Firebase 오류: ${e.message ?? e.code}';
-      } else if (e is Exception) {
-        errorMessage = '오류가 발생했습니다: ${e.toString()}';
+        // Firebase 오류 코드에 따른 메시지 처리
+        if (e.code.contains('storage')) {
+          errorMessage = '파일 업로드 오류: ${e.message ?? e.code}';
+        } else if (e.code.contains('permission-denied') || e.code.contains('unavailable')) {
+          errorMessage = '데이터베이스 오류: ${e.message ?? e.code}';
+        } else {
+          errorMessage = 'Firebase 오류: ${e.message ?? e.code}';
+        }
       } else {
         errorMessage = '오류가 발생했습니다: ${e.toString()}';
       }
+      
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(errorMessage)),
       );
